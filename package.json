@@ -1,0 +1,13 @@
+{
+  "name": "adroit-product-comparison-section",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Spec project: Shopify Online Store 2.0 product comparison and trust section, with a local before/after preview and tests. No dependencies.",
+  "scripts": {
+    "test": "node --test",
+    "build:preview": "node scripts/build-preview.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

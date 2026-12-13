@@ -1,0 +1,588 @@
+{% comment %}
+  Product comparison + trust strip (Online Store 2.0 section).
+  Spec project: built and tested locally with synthetic data.
+  Self-contained: no theme snippets and no theme CSS classes apart from the
+  color scheme class. Every CSS rule is scoped to this section's wrapper ID.
+  Every claim on the page (table values, trust facts) comes from the merchant.
+{% endcomment %}
+
+{%- liquid
+  # Colors come from the selected color scheme. Dawn names the keys
+  # text / button / button_label; other themes may use different keys, so each
+  # value falls back to a neutral, AA-contrast default.
+  assign scheme = section.settings.color_scheme.settings
+  assign apc_bg = scheme.background | default: '#ffffff'
+  assign apc_text = scheme.text | default: scheme.foreground | default: '#1c1f1d'
+  assign apc_accent = scheme.button | default: scheme.primary_button_background | default: apc_text
+  assign apc_on_accent = scheme.button_label | default: scheme.primary_button_text | default: apc_bg
+
+  assign rows = section.blocks | where: 'type', 'comparison_row'
+  assign row_count = 0
+  for block in rows
+    if block.settings.label != blank
+      assign row_count = row_count | plus: 1
+    endif
+  endfor
+
+  assign trust_items = section.blocks | where: 'type', 'trust_item'
+  assign trust_count = 0
+  for block in trust_items
+    if block.settings.title != blank or block.settings.text != blank
+      assign trust_count = trust_count | plus: 1
+    endif
+  endfor
+
+  assign caption = section.settings.table_caption | default: section.settings.heading
+  if caption == blank
+    assign caption = section.settings.our_label | append: ' vs ' | append: section.settings.alt_label
+  endif
+
+  # Image loading follows image_tag's own default and Shopify's override
+  # pattern (shopify.dev: never lazy load the LCP image): eager in sections
+  # 1-3, lazy from section 4, high fetch priority only in section 1.
+  # section.index is nil in the theme editor, static sections and the Section
+  # Rendering API; "> 3" sends nil to eager, "<= 3" would not.
+  assign image = section.settings.image
+  assign image_alt = image.alt | default: section.settings.our_label
+  assign image_loading = 'eager'
+  assign image_priority = 'auto'
+  if section.index == 1
+    assign image_priority = 'high'
+  elsif section.index > 3
+    assign image_loading = 'lazy'
+  endif
+-%}
+
+{%- style -%}
+  #shopify-section-{{ section.id }} {
+    --apc-bg: {{ apc_bg }};
+    --apc-text: {{ apc_text }};
+    --apc-accent: {{ apc_accent }};
+    --apc-on-accent: {{ apc_on_accent }};
+    --apc-pad-top: {{ section.settings.padding_top }}px;
+    --apc-pad-bottom: {{ section.settings.padding_bottom }}px;
+  }
+  #shopify-section-{{ section.id }} .apc {
+    --apc-muted: color-mix(in srgb, var(--apc-text) 80%, var(--apc-bg));
+    --apc-border: color-mix(in srgb, var(--apc-text) 22%, var(--apc-bg));
+    --apc-highlight: color-mix(in srgb, var(--apc-accent) 8%, var(--apc-bg));
+    background-color: var(--apc-bg);
+    color: var(--apc-text);
+    overflow-wrap: break-word;
+    padding-block: calc(var(--apc-pad-top) * 0.75) calc(var(--apc-pad-bottom) * 0.75);
+  }
+  #shopify-section-{{ section.id }} .apc,
+  #shopify-section-{{ section.id }} .apc *,
+  #shopify-section-{{ section.id }} .apc *::before,
+  #shopify-section-{{ section.id }} .apc *::after {
+    box-sizing: border-box;
+  }
+  #shopify-section-{{ section.id }} .apc__inner {
+    max-width: 75em;
+    margin-inline: auto;
+    padding-inline: 1.25em;
+  }
+  #shopify-section-{{ section.id }} .apc__header {
+    max-width: 42em;
+    margin-bottom: 2em;
+  }
+  #shopify-section-{{ section.id }} .apc__heading {
+    margin: 0;
+    font-size: clamp(1.5em, 1.25em + 1vw, 2.25em);
+    line-height: 1.2;
+    color: var(--apc-text);
+    overflow-wrap: break-word;
+  }
+  #shopify-section-{{ section.id }} .apc__intro {
+    margin: 0.75em 0 0;
+    font-size: 1.0625em;
+    line-height: 1.6;
+    color: var(--apc-muted);
+  }
+  #shopify-section-{{ section.id }} .apc__intro a {
+    color: var(--apc-text);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+  #shopify-section-{{ section.id }} .apc__body {
+    display: grid;
+    gap: 2em;
+  }
+  #shopify-section-{{ section.id }} .apc__media {
+    max-width: 22.5em;
+  }
+  #shopify-section-{{ section.id }} .apc__image {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 0.5em;
+  }
+  #shopify-section-{{ section.id }} .apc__content {
+    min-width: 0;
+  }
+  #shopify-section-{{ section.id }} .apc__table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--apc-border);
+    border-radius: 0.5em;
+  }
+  #shopify-section-{{ section.id }} .apc__table {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-collapse: collapse;
+    table-layout: auto;
+    background: transparent;
+    font-size: 0.9375em;
+    line-height: 1.45;
+  }
+  #shopify-section-{{ section.id }} .apc__caption {
+    caption-side: top;
+    padding: 0.875em 1em;
+    border-bottom: 1px solid var(--apc-border);
+    font-weight: 600;
+    text-align: start;
+    color: var(--apc-text);
+  }
+  #shopify-section-{{ section.id }} .apc__table th,
+  #shopify-section-{{ section.id }} .apc__table td {
+    padding: 0.75em 1em;
+    border: 0;
+    border-bottom: 1px solid var(--apc-border);
+    text-align: start;
+    vertical-align: top;
+    color: var(--apc-text);
+    overflow-wrap: break-word;
+  }
+  #shopify-section-{{ section.id }} .apc__table tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+  #shopify-section-{{ section.id }} .apc__table thead th,
+  #shopify-section-{{ section.id }} .apc__table tbody th {
+    font-weight: 600;
+  }
+  #shopify-section-{{ section.id }} .apc__table tbody th {
+    width: 32%;
+  }
+  #shopify-section-{{ section.id }} .apc__col-ours {
+    background-color: var(--apc-highlight);
+  }
+  #shopify-section-{{ section.id }} .apc__table thead .apc__col-ours {
+    box-shadow: inset 0 3px 0 var(--apc-accent);
+  }
+  #shopify-section-{{ section.id }} .apc__footnote {
+    margin: 0.75em 0 0;
+    font-size: 0.875em;
+    line-height: 1.5;
+    color: var(--apc-muted);
+  }
+  #shopify-section-{{ section.id }} .apc__hint {
+    margin: 0;
+    padding: 1em;
+    border: 1px dashed var(--apc-border);
+    color: var(--apc-text);
+  }
+  #shopify-section-{{ section.id }} .apc__actions {
+    margin-top: 1.5em;
+  }
+  #shopify-section-{{ section.id }} .apc__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    min-height: 2.75em;
+    padding: 0.75em 1.5em;
+    border-radius: 0.375em;
+    background-color: var(--apc-accent);
+    color: var(--apc-on-accent);
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+    transition: text-decoration-color 150ms ease;
+  }
+  #shopify-section-{{ section.id }} .apc__cta:hover {
+    text-decoration-color: currentColor;
+  }
+  #shopify-section-{{ section.id }} .apc a:focus-visible,
+  #shopify-section-{{ section.id }} .apc__table-wrap:focus-visible {
+    outline: 2px solid var(--apc-text);
+    outline-offset: 3px;
+  }
+  #shopify-section-{{ section.id }} .apc__trust {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr));
+    gap: 1.25em 2em;
+    margin: 2.5em 0 0;
+    padding: 1.5em 0 0;
+    border-top: 1px solid var(--apc-border);
+    list-style: none;
+  }
+  #shopify-section-{{ section.id }} .apc__trust-item {
+    margin: 0;
+    padding: 0;
+  }
+  #shopify-section-{{ section.id }} .apc__trust-title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--apc-text);
+  }
+  #shopify-section-{{ section.id }} .apc__trust-text {
+    margin: 0.25em 0 0;
+    font-size: 0.9375em;
+    line-height: 1.5;
+    color: var(--apc-muted);
+  }
+  @media screen and (max-width: 749px) {
+    #shopify-section-{{ section.id }} .apc__table {
+      font-size: 0.875em;
+    }
+    #shopify-section-{{ section.id }} .apc__caption,
+    #shopify-section-{{ section.id }} .apc__table th,
+    #shopify-section-{{ section.id }} .apc__table td {
+      padding: 0.625em 0.625em;
+    }
+    #shopify-section-{{ section.id }} .apc__cta {
+      display: flex;
+      width: 100%;
+    }
+  }
+  @media screen and (min-width: 750px) {
+    #shopify-section-{{ section.id }} .apc {
+      padding-block: var(--apc-pad-top) var(--apc-pad-bottom);
+    }
+    #shopify-section-{{ section.id }} .apc__inner {
+      padding-inline: 2em;
+    }
+  }
+  @media screen and (min-width: 990px) {
+    #shopify-section-{{ section.id }} .apc__inner {
+      padding-inline: 3em;
+    }
+    #shopify-section-{{ section.id }} .apc__body--with-media {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 3em;
+      align-items: start;
+    }
+    #shopify-section-{{ section.id }} .apc__media {
+      max-width: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .apc__cta {
+      transition: none;
+    }
+  }
+{%- endstyle -%}
+
+<section
+  class="apc color-{{ section.settings.color_scheme }}"
+  {%- if section.settings.heading != blank %} aria-labelledby="ApcHeading-{{ section.id }}"{% endif %}
+>
+  <div class="apc__inner">
+    {%- if section.settings.heading != blank or section.settings.intro != blank -%}
+      <div class="apc__header">
+        {%- if section.settings.heading != blank -%}
+          <h2 id="ApcHeading-{{ section.id }}" class="apc__heading">{{ section.settings.heading | escape }}</h2>
+        {%- endif -%}
+        {%- if section.settings.intro != blank -%}
+          <p class="apc__intro">{{ section.settings.intro }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div class="apc__body{% if image != blank %} apc__body--with-media{% endif %}">
+      {%- if image != blank -%}
+        <div class="apc__media">
+          {{-
+            image
+            | image_url: width: 1080
+            | image_tag:
+              widths: '360, 540, 720, 900, 1080',
+              sizes: '(min-width: 990px) 480px, 360px',
+              loading: image_loading,
+              fetchpriority: image_priority,
+              alt: image_alt,
+              class: 'apc__image'
+          -}}
+        </div>
+      {%- endif -%}
+
+      <div class="apc__content">
+        {%- if row_count > 0 -%}
+          <div
+            class="apc__table-wrap"
+            role="region"
+            aria-labelledby="ApcCaption-{{ section.id }}"
+            tabindex="0"
+          >
+            <table class="apc__table">
+              <caption id="ApcCaption-{{ section.id }}" class="apc__caption">{{ caption | escape }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ section.settings.feature_label | escape }}</th>
+                  <th scope="col" class="apc__col-ours">{{ section.settings.our_label | escape }}</th>
+                  <th scope="col">{{ section.settings.alt_label | escape }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {%- for block in rows -%}
+                  {%- if block.settings.label != blank -%}
+                    <tr {{ block.shopify_attributes }}>
+                      <th scope="row">{{ block.settings.label | escape }}</th>
+                      <td class="apc__col-ours">{{ block.settings.ours | escape }}</td>
+                      <td>{{ block.settings.theirs | escape }}</td>
+                    </tr>
+                  {%- endif -%}
+                {%- endfor -%}
+              </tbody>
+            </table>
+          </div>
+          {%- if section.settings.footnote != blank -%}
+            <p class="apc__footnote">{{ section.settings.footnote | escape }}</p>
+          {%- endif -%}
+        {%- elsif request.design_mode -%}
+          <p class="apc__hint">Add a "Comparison row" block to show the table.</p>
+        {%- endif -%}
+
+        {%- if section.settings.cta_label != blank and section.settings.cta_url != blank -%}
+          <div class="apc__actions">
+            <a href="{{ section.settings.cta_url }}" class="apc__cta">{{ section.settings.cta_label | escape }}</a>
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+
+    {%- if trust_count > 0 -%}
+      <ul class="apc__trust" role="list">
+        {%- for block in trust_items -%}
+          {%- if block.settings.title != blank or block.settings.text != blank -%}
+            <li class="apc__trust-item" {{ block.shopify_attributes }}>
+              {%- if block.settings.title != blank -%}
+                <p class="apc__trust-title">{{ block.settings.title | escape }}</p>
+              {%- endif -%}
+              {%- if block.settings.text != blank -%}
+                <p class="apc__trust-text">{{ block.settings.text | escape }}</p>
+              {%- endif -%}
+            </li>
+          {%- endif -%}
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Product comparison",
+  "disabled_on": {
+    "groups": ["header", "footer"]
+  },
+  "max_blocks": 16,
+  "settings": [
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "How it compares"
+    },
+    {
+      "type": "inline_richtext",
+      "id": "intro",
+      "label": "Intro",
+      "default": "Compare the key details side by side."
+    },
+    {
+      "type": "image_picker",
+      "id": "image",
+      "label": "Product image",
+      "info": "Optional. Alt text comes from the image in Content > Files. If it is empty, the \"Our product\" column label is used."
+    },
+    {
+      "type": "header",
+      "content": "Comparison table"
+    },
+    {
+      "type": "text",
+      "id": "table_caption",
+      "label": "Table caption",
+      "default": "Side-by-side comparison",
+      "info": "Screen readers announce this as the table name. If empty, the heading is used."
+    },
+    {
+      "type": "text",
+      "id": "feature_label",
+      "label": "First column label",
+      "default": "Feature"
+    },
+    {
+      "type": "text",
+      "id": "our_label",
+      "label": "Our product column label",
+      "default": "Our product"
+    },
+    {
+      "type": "text",
+      "id": "alt_label",
+      "label": "Alternative column label",
+      "default": "Typical alternative",
+      "info": "Describe a product category rather than a named competitor, unless you can back up every value."
+    },
+    {
+      "type": "text",
+      "id": "footnote",
+      "label": "Note under the table",
+      "default": "Add where these specs come from and the date you checked them.",
+      "info": "Tell shoppers where the comparison data comes from."
+    },
+    {
+      "type": "header",
+      "content": "Button"
+    },
+    {
+      "type": "text",
+      "id": "cta_label",
+      "label": "Button label",
+      "default": "Shop now"
+    },
+    {
+      "type": "url",
+      "id": "cta_url",
+      "label": "Button link",
+      "default": "/collections/all",
+      "info": "The button is hidden when the label or the link is empty."
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1",
+      "info": "The intro, note and trust details use a lighter tone of the text color. Pick a scheme with strong text contrast so that tone stays readable."
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top padding",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "default": 36
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom padding",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "default": 36
+    }
+  ],
+  "blocks": [
+    {
+      "type": "comparison_row",
+      "name": "Comparison row",
+      "limit": 12,
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Feature",
+          "default": "Feature"
+        },
+        {
+          "type": "text",
+          "id": "ours",
+          "label": "Our product value",
+          "default": "Your product's value"
+        },
+        {
+          "type": "text",
+          "id": "theirs",
+          "label": "Typical alternative value",
+          "default": "Typical value"
+        }
+      ]
+    },
+    {
+      "type": "trust_item",
+      "name": "Trust fact",
+      "limit": 4,
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Title",
+          "default": "Shipping"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Detail",
+          "default": "Add your real shipping time and cost.",
+          "info": "Only state facts that match your published store policies."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Product comparison",
+      "blocks": [
+        {
+          "type": "comparison_row",
+          "settings": {
+            "label": "Materials"
+          }
+        },
+        {
+          "type": "comparison_row",
+          "settings": {
+            "label": "Warranty"
+          }
+        },
+        {
+          "type": "comparison_row",
+          "settings": {
+            "label": "Care"
+          }
+        },
+        {
+          "type": "trust_item",
+          "settings": {
+            "title": "Shipping",
+            "text": "Add your real shipping time and cost."
+          }
+        },
+        {
+          "type": "trust_item",
+          "settings": {
+            "title": "Returns",
+            "text": "Add your real return window."
+          }
+        },
+        {
+          "type": "trust_item",
+          "settings": {
+            "title": "Guarantee",
+            "text": "Add your real guarantee terms, or remove this block."
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}
